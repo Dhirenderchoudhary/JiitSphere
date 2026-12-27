@@ -916,7 +916,11 @@ export default function StudyMaterialClient({ user = null, isGuest = false }) {
                               </Badge>
                             </div>
                             <div className="flex gap-2">
-                              <Link href={`/material/${item._id}`} className="flex-1">
+                              <Link
+                                href={`/material/${item._id}`}
+                                prefetch={false}
+                                className="flex-1"
+                              >
                                 <Button
                                   type="button"
                                   className="w-full"
