@@ -67,7 +67,6 @@ jobs:
 
   test-backend:
     name: Test Backend
-    needs: [lint-backend]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -100,7 +99,6 @@ jobs:
 
   test-frontend:
     name: Test Frontend
-    needs: [lint-frontend]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -133,7 +131,6 @@ jobs:
 
   build-check:
     name: Build & Load Check
-    needs: [test-backend, test-frontend]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -148,17 +145,12 @@ jobs:
           node-version: '22'
           cache: 'pnpm'
 
-      - name: Install Frontend Dependencies
-        working-directory: ./web
+      - name: Install Dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Next.js Build
         working-directory: ./web
         run: pnpm run build
-
-      - name: Install Backend Dependencies
-        working-directory: ./backend
-        run: pnpm install --frozen-lockfile
 
       - name: Check Express App Loads
         working-directory: ./backend
