@@ -1,3 +1,4 @@
+require('../setup');
 const request = require('supertest');
 const app = require('../../app');
 const LinkCode = require('../../models/LinkCode');

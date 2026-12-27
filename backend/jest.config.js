@@ -1,7 +1,7 @@
 module.exports = {
   testEnvironment: 'node',
   setupFiles: ['<rootDir>/src/tests/setEnv.js'],
-  setupFilesAfterEnv: ['jest-extended/all', '<rootDir>/src/tests/setup.js'],
+  setupFilesAfterEnv: ['jest-extended/all'],
   verbose: true,
   collectCoverageFrom: ['src/**/*.js', '!src/tests/**/*.js'],
   coverageThreshold: {

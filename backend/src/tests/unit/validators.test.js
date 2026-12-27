@@ -15,26 +15,18 @@ describe('Material Zod Schemas', () => {
       const result = createMaterialSchema.safeParse(valid);
 
       expect(result.success).toBe(true);
-      if (result.success) {
-        expect(result.data.year).toBe(1);
-        expect(result.data.isPublished).toBe(true);
-        expect(result.data.description).toBe('');
-      }
+      expect(result.data.year).toBe(1);
+      expect(result.data.isPublished).toBe(true);
+      expect(result.data.description).toBe('');
     });
 
     it('should fail when required fields are missing', () => {
       const invalid = { title: 'Missing everything else' };
       const result = createMaterialSchema.safeParse(invalid);
       expect(result.success).toBe(false);
-      if (!result.success) {
-        const errorPaths = result.error.issues.map((i) => i.path[0]);
-        expect(errorPaths).toContain('degree');
-        expect(errorPaths).toContain('branch');
-        expect(errorPaths).toContain('year');
-        expect(errorPaths).toContain('semester');
-        expect(errorPaths).toContain('subject');
-        expect(errorPaths).toContain('resourceType');
-      }
+      expect(result.error.issues.map((issue) => issue.path[0])).toEqual(
+        expect.arrayContaining(['degree', 'branch', 'year', 'semester', 'subject', 'resourceType'])
+      );
     });
 
     it('should fail on invalid enums', () => {
@@ -49,17 +41,9 @@ describe('Material Zod Schemas', () => {
       };
       const result = createMaterialSchema.safeParse(invalidEnum);
       expect(result.success).toBe(false);
-      if (!result.success) {
-        const errorMsgs = result.error.issues.map((i) => i.message);
-        expect(
-          errorMsgs.some((msg) => msg.includes('Invalid option') || msg.includes('Invalid degree'))
-        ).toBe(true);
-        expect(
-          errorMsgs.some(
-            (msg) => msg.includes('Invalid option') || msg.includes('Invalid resource type')
-          )
-        ).toBe(true);
-      }
+      expect(result.error.issues.map((issue) => issue.path[0])).toEqual(
+        expect.arrayContaining(['degree', 'resourceType'])
+      );
     });
 
     it('should fail on invalid number ranges', () => {
