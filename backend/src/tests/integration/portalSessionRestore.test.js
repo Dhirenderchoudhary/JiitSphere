@@ -1,4 +1,3 @@
-require('../setup');
 const request = require('supertest');
 const app = require('../../app');
 const PortalSession = require('../../models/PortalSession');
