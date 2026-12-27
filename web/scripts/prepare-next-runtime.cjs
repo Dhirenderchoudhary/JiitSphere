@@ -5,7 +5,7 @@ const path = require('path');
 const projectRoot = process.cwd();
 const nextDir = path.join(projectRoot, '.next');
 const webpackCacheDir = path.join(nextDir, 'cache', 'webpack');
-const skip = String(process.env.SKIP_NEXT_CACHE_CLEAR || '').trim().toLowerCase();
+const skip = (process.env.SKIP_NEXT_CACHE_CLEAR ?? process.env.VERCEL ?? '').trim().toLowerCase();
 const mode = String(process.env.NEXT_RUNTIME_PREP_MODE || '').trim().toLowerCase();
 
 if (['1', 'true', 'yes', 'on'].includes(skip)) {
