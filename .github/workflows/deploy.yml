@@ -1,11 +1,9 @@
 name: Deploy JiitSphere
 
 on:
-  push:
-    branches:
-      - main
   workflow_run:
     workflows: ["JiitSphere CI/CD Pipeline"]
+    branches: [main]
     types:
       - completed
   workflow_dispatch:
@@ -17,7 +15,7 @@ on:
 jobs:
   deploy-backend:
     name: Deploy Backend
-    if: ${{ github.event_name != 'workflow_dispatch' && (github.event_name == 'push' || github.event.workflow_run.conclusion == 'success') }}
+    if: ${{ github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     environment: production
     steps:
@@ -92,7 +90,7 @@ jobs:
   notify:
     name: Notify Discord
     needs: [deploy-backend, deploy-frontend]
-    if: always()
+    if: always() && needs.deploy-backend.result != 'skipped'
     runs-on: ubuntu-latest
     steps:
       - name: Notify Success
