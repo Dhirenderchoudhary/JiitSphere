@@ -67,6 +67,9 @@ const semesterSortScore = (code = '', id = '') => {
   return year * 100000 + term * 1000 + tie;
 };
 
+const subjectCodeOf = (row) =>
+  row.subjectcode || row.individualsubjectcode || row.subject_code || '';
+
 /**
  * Normalize attendance rows from the portal API.
  * Handles various key naming conventions.
@@ -75,7 +78,7 @@ const normalizeAttendanceRow = (row) => {
   if (!row || typeof row !== 'object') return null;
 
   // Subject identification
-  const subjectcode = row.subjectcode || row.individualsubjectcode || row.subject_code || '';
+  const subjectcode = subjectCodeOf(row);
   const subjectdesc = row.subjectdesc || row.subjectdescription || row.subject_name || subjectcode;
   const subjectid = row.subjectid || row.subject_id || null;
 
@@ -327,7 +330,7 @@ const fetchSubjectDailyAttendance = async (
   subjectCode,
   opts = {}
 ) => {
-  const { forceRefresh = false, meta = null, attendanceRows = null } = opts;
+  const { forceRefresh = false, meta = null, rawAttendanceRows, attendanceRows } = opts;
   const uid = userKey(authContext);
   const cacheScope = `subject-daily:${semesterId}:${subjectCode}`;
 
@@ -341,7 +344,7 @@ const fetchSubjectDailyAttendance = async (
   if (!semesterRow) return { studentAttdsummarylist: [] };
 
   // Find the subject in attendance rows to get component IDs
-  let rows = attendanceRows;
+  let rows = rawAttendanceRows || attendanceRows;
   if (!rows) {
     const attendResult = await fetchAttendance(relaySession, authContext, semesterId, {
       meta: attendanceMeta,
@@ -349,11 +352,10 @@ const fetchSubjectDailyAttendance = async (
     rows = attendResult.studentattendancelist;
   }
 
-  const subjectRow = rows.find(
-    (r) =>
-      String(r.subjectcode || r.individualsubjectcode || '').trim() === String(subjectCode).trim()
-  );
-  if (!subjectRow) return { studentAttdsummarylist: [] };
+  const code = String(subjectCode).trim();
+  const match = rows.find((row) => String(subjectCodeOf(row)).trim() === code);
+  if (!match) return { studentAttdsummarylist: [] };
+  const subjectRow = rawAttendanceRows ? normalizeAttendanceRow(match) : match;
 
   // Build component ID array (jiit: cmpidkey)
   const cmpidkey = (subjectRow.subjectcomponentids || [])
