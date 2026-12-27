@@ -12,6 +12,8 @@ jobs:
   lint-backend:
     name: Lint Backend
     runs-on: ubuntu-latest
+    env:
+      MONGOMS_DISABLE_POSTINSTALL: 'true'
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -40,6 +42,8 @@ jobs:
   lint-frontend:
     name: Lint Frontend
     runs-on: ubuntu-latest
+    env:
+      MONGOMS_DISABLE_POSTINSTALL: 'true'
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -102,6 +106,8 @@ jobs:
     name: Test Frontend
     needs: [lint-frontend]
     runs-on: ubuntu-latest
+    env:
+      MONGOMS_DISABLE_POSTINSTALL: 'true'
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -135,6 +141,8 @@ jobs:
     name: Build & Load Check
     needs: [test-backend, test-frontend]
     runs-on: ubuntu-latest
+    env:
+      MONGOMS_DISABLE_POSTINSTALL: 'true'
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
