@@ -1,5 +1,6 @@
 const request = require('supertest');
 const app = require('../../app');
+const materials = require('../../controllers/materialController');
 const Material = require('../../models/Material');
 
 jest.mock('../../services/s3Service', () => ({
@@ -56,6 +57,86 @@ describe('Materials Integration Tests', () => {
 
       const emptyRes = await request(app).get('/api/v1/materials?subject=Physics');
       expect(emptyRes.body.data.length).toBe(0);
+    });
+  });
+
+  describe('concurrent public reads', () => {
+    const read = (handler, query) =>
+      new Promise((resolve, reject) => {
+        handler({ query }, { json: resolve }, reject);
+      });
+    const list = (page = '1') => read(materials.getMaterials, { page });
+    const options = () => read(materials.getFilterOptions);
+
+    beforeEach(materials.invalidateMaterialCaches);
+    afterEach(() => jest.restoreAllMocks());
+
+    it('shares cold reads only for the same list or the global options', async () => {
+      const find = jest.spyOn(Material.collection, 'find');
+      const count = jest.spyOn(Material.collection, 'countDocuments');
+      const distinct = jest.spyOn(Material.collection, 'distinct');
+      const [first, second, other, filters, sameFilters] = await Promise.all([
+        list(),
+        list(),
+        list('2'),
+        options(),
+        options(),
+      ]);
+
+      expect(find).toHaveBeenCalledTimes(2);
+      expect(count).toHaveBeenCalledTimes(2);
+      expect(distinct).toHaveBeenCalledTimes(6);
+      expect(first.data).toHaveLength(1);
+      expect(second).toEqual(first);
+      expect(other.data).toEqual([]);
+      expect(sameFilters).toEqual(filters);
+      expect(first.cached).toBeUndefined();
+      expect(filters.cached).toBeUndefined();
+      expect((await list()).cached).toBe(true);
+      expect((await options()).cached).toBe(true);
+    });
+
+    it('keeps a late read from replacing or clearing the new read after unpublishing', async () => {
+      const old = Promise.withResolvers();
+      const fresh = Promise.withResolvers();
+      const count = jest
+        .spyOn(Material, 'countDocuments')
+        .mockReturnValueOnce(old.promise)
+        .mockReturnValueOnce(fresh.promise);
+      const earlier = list();
+      expect((await options()).data.subjects).toEqual(['Math 1']);
+      await request(app)
+        .put(`/api/v1/admin/materials/${sampleMaterial._id}`)
+        .set('X-Admin-Key', 'test-admin-key')
+        .set('X-Admin-Email', 'admin@example.com')
+        .send({ isPublished: false })
+        .expect(200);
+
+      const replacement = list();
+      old.resolve(1);
+      await earlier;
+      const follower = list();
+      fresh.resolve(0);
+      const result = await replacement;
+      expect(result).toMatchObject({ data: [], pagination: { total: 0 } });
+      expect(await follower).toEqual(result);
+      expect(count).toHaveBeenCalledTimes(2);
+      expect((await list()).cached).toBe(true);
+      expect((await options()).data.subjects).toEqual([]);
+    });
+
+    it('bounds retries per shared failure and allows a later read to succeed', async () => {
+      const count = jest.spyOn(Material, 'countDocuments').mockRejectedValue(new Error('offline'));
+      await Promise.all(
+        [list(), list(), list()].map((result) => expect(result).rejects.toThrow('offline'))
+      );
+      expect(count).toHaveBeenCalledTimes(2);
+      count.mockRestore();
+      jest.spyOn(Material, 'countDocuments').mockRejectedValueOnce(new Error('transient'));
+      const [first, second] = await Promise.all([list(), list()]);
+      expect(first.data).toHaveLength(1);
+      expect(second).toEqual(first);
+      expect((await list()).cached).toBe(true);
     });
   });
 

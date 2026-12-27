@@ -2,6 +2,7 @@ const Material = require('../models/Material');
 const asyncHandler = require('../middlewares/asyncHandler');
 const { uploadFileToS3, deleteFromS3, safeDeleteLocalFile } = require('../services/s3Service');
 const { getFileTypeFromName } = require('../utils/file');
+const { invalidateMaterialCaches } = require('./materialController');
 
 const createHttpError = (statusCode, message) => {
   const error = new Error(message);
@@ -114,6 +115,7 @@ const createMaterial = asyncHandler(async (req, res) => {
       s3Key: uploadResult.s3Key,
       uploadedBy: req.adminEmail || 'admin',
     });
+    invalidateMaterialCaches();
 
     return res.status(201).json({ success: true, data: material });
   } finally {
@@ -186,6 +188,7 @@ const updateMaterial = asyncHandler(async (req, res) => {
   }
 
   await material.save();
+  invalidateMaterialCaches();
 
   return res.json({ success: true, data: material });
 });
@@ -199,12 +202,14 @@ const deleteMaterial = asyncHandler(async (req, res) => {
 
   await deleteFromS3(material.s3Key);
   await material.deleteOne();
+  invalidateMaterialCaches();
 
   return res.json({ success: true, message: 'Material deleted successfully' });
 });
 
 const deleteAllMaterials = asyncHandler(async (_req, res) => {
   const result = await Material.deleteMany({});
+  invalidateMaterialCaches();
   return res.json({ success: true, message: `Deleted ${result.deletedCount} materials` });
 });
 

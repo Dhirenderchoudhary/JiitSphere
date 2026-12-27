@@ -12,13 +12,43 @@ const FILTER_OPTIONS_CACHE_TTL_MS = 30 * 1000;
 const BROWSE_OPTIONS_CACHE_TTL_MS = 20 * 1000;
 const MAX_BROWSE_CACHE_ENTRIES = 150;
 
-let filterOptionsCache = {
-  expiresAt: 0,
-  data: null,
-};
+let filterOptionsCache = null;
+const filterOptionsKey = Symbol('filterOptions');
+const pendingReads = new Map();
 
 const browseOptionsCache = new Map();
 const browseInFlight = new Map();
+
+const invalidateMaterialCaches = () => {
+  materialsCache.flushAll();
+  filterOptionsCache = null;
+  pendingReads.clear();
+};
+
+const shareRead = (key, load, cache) => {
+  const pending = pendingReads.get(key);
+  if (pending) {
+    pending.shared = true;
+    return pending.promise;
+  }
+
+  const entry = { shared: false };
+  const isCurrent = () => pendingReads.get(key) === entry;
+  entry.promise = load()
+    .catch((error) => {
+      if (!entry.shared || !isCurrent()) throw error;
+      return load();
+    })
+    .then((data) => {
+      if (isCurrent()) cache(data);
+      return data;
+    })
+    .finally(() => {
+      if (isCurrent()) pendingReads.delete(key);
+    });
+  pendingReads.set(key, entry);
+  return entry.promise;
+};
 
 const createHttpError = (statusCode, message) => {
   const error = new Error(message);
@@ -83,6 +113,29 @@ const uniqueNaturalSort = (values = []) => {
     .sort((a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' }));
 };
 
+const loadMaterials = async (query, pageNumber, limitNumber) => {
+  const skip = (pageNumber - 1) * limitNumber;
+  const [items, total] = await Promise.all([
+    Material.find(query)
+      .sort({ year: 1, semester: 1, subject: 1, resourceType: 1, title: 1 })
+      .skip(skip)
+      .limit(limitNumber)
+      .lean(),
+    Material.countDocuments(query),
+  ]);
+
+  return {
+    success: true,
+    data: items.map(withFileUrl),
+    pagination: {
+      page: pageNumber,
+      limit: limitNumber,
+      total,
+      totalPages: Math.ceil(total / limitNumber),
+    },
+  };
+};
+
 const getMaterials = asyncHandler(async (req, res) => {
   const {
     degree,
@@ -122,29 +175,11 @@ const getMaterials = asyncHandler(async (req, res) => {
 
   const pageNumber = parsePositiveInt(page, 'page', 1, { min: 1, max: 100000 });
   const limitNumber = parsePositiveInt(limit, 'limit', 20, { min: 1, max: 100 });
-  const skip = (pageNumber - 1) * limitNumber;
-
-  const [items, total] = await Promise.all([
-    Material.find(query)
-      .sort({ year: 1, semester: 1, subject: 1, resourceType: 1, title: 1 })
-      .skip(skip)
-      .limit(limitNumber)
-      .lean(),
-    Material.countDocuments(query),
-  ]);
-
-  const responseData = {
-    success: true,
-    data: items.map(withFileUrl),
-    pagination: {
-      page: pageNumber,
-      limit: limitNumber,
-      total,
-      totalPages: Math.ceil(total / limitNumber),
-    },
-  };
-
-  materialsCache.set(cacheKey, responseData);
+  const responseData = await shareRead(
+    cacheKey,
+    () => loadMaterials(query, pageNumber, limitNumber),
+    (data) => materialsCache.set(cacheKey, data)
+  );
 
   return res.json(responseData);
 });
@@ -163,11 +198,7 @@ const getMaterialById = asyncHandler(async (req, res) => {
   return res.json({ success: true, data: withFileUrl(material) });
 });
 
-const getFilterOptions = asyncHandler(async (_req, res) => {
-  if (filterOptionsCache.data && filterOptionsCache.expiresAt > now()) {
-    return res.json({ success: true, data: filterOptionsCache.data, cached: true });
-  }
-
+const loadFilterOptions = async () => {
   const [degrees, branches, years, semesters, subjects, resourceTypes] = await Promise.all([
     Material.distinct('degree', { isPublished: true }),
     Material.distinct('branch', { isPublished: true }),
@@ -177,7 +208,7 @@ const getFilterOptions = asyncHandler(async (_req, res) => {
     Material.distinct('resourceType', { isPublished: true }),
   ]);
 
-  const data = {
+  return {
     branches: uniqueNaturalSort(branches),
     years: years.sort((a, b) => a - b),
     semesters: semesters.sort((a, b) => a - b),
@@ -185,11 +216,16 @@ const getFilterOptions = asyncHandler(async (_req, res) => {
     resourceTypes: uniqueNaturalSort(resourceTypes),
     degrees: uniqueNaturalSort(degrees),
   };
+};
 
-  filterOptionsCache = {
-    data,
-    expiresAt: now() + FILTER_OPTIONS_CACHE_TTL_MS,
-  };
+const getFilterOptions = asyncHandler(async (_req, res) => {
+  if (filterOptionsCache?.expiresAt > now()) {
+    return res.json({ success: true, data: filterOptionsCache.data, cached: true });
+  }
+
+  const data = await shareRead(filterOptionsKey, loadFilterOptions, (value) => {
+    filterOptionsCache = { data: value, expiresAt: now() + FILTER_OPTIONS_CACHE_TTL_MS };
+  });
 
   return res.json({ success: true, data });
 });
@@ -267,6 +303,7 @@ const getBrowseOptions = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
+  invalidateMaterialCaches,
   getMaterials,
   getMaterialById,
   getFilterOptions,
