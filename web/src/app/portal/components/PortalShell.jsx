@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { LogOut, RefreshCw, BarChart2, Menu, ChevronDown } from 'lucide-react';
@@ -75,7 +75,6 @@ export default function PortalShell({ token, onLogout }) {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [agoLabel, setAgoLabel] = useState('just now');
   const [customSidebar, setCustomSidebar] = useState(null);
-  const lastHiddenAt = useRef(null);
 
   const onExpired = useCallback(() => {
     onLogout();
@@ -171,23 +170,32 @@ export default function PortalShell({ token, onLogout }) {
   }, [syncCachedIdentity]);
 
   useEffect(() => {
-    const id = setInterval(triggerRefresh, AUTO_REFRESH_INTERVAL_MS);
-    return () => clearInterval(id);
-  }, [triggerRefresh]);
+    let hiddenAt = null;
+    let missedRefresh = false;
+    const id = setInterval(() => {
+      if (document.visibilityState === 'hidden') {
+        missedRefresh = true;
+      } else {
+        triggerRefresh();
+      }
+    }, AUTO_REFRESH_INTERVAL_MS);
 
-  useEffect(() => {
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
-        lastHiddenAt.current = Date.now();
+        hiddenAt = Date.now();
       } else if (document.visibilityState === 'visible') {
-        const away = lastHiddenAt.current ? Date.now() - lastHiddenAt.current : Infinity;
-        if (away >= STALE_ON_FOCUS_MS) {
+        const away = hiddenAt === null ? Infinity : Date.now() - hiddenAt;
+        if (missedRefresh || away >= STALE_ON_FOCUS_MS) {
+          missedRefresh = false;
           triggerRefresh();
         }
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [triggerRefresh]);
 
   useEffect(() => {
