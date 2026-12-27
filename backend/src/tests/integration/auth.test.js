@@ -1,11 +1,7 @@
 const request = require('supertest');
-const crypto = require('crypto');
 const app = require('../../app');
 
-// Generate the hash for our 'test-hash' to match 'password123'
-// In authController: crypto.createHash('sha256').update(password).digest('hex')
 const testPassword = 'password123';
-const testHash = crypto.createHash('sha256').update(testPassword).digest('hex');
 
 describe('Auth Integration Tests', () => {
   describe('POST /api/v1/auth/login', () => {
