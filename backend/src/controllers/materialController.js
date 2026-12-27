@@ -224,18 +224,25 @@ const getBrowseOptions = asyncHandler(async (req, res) => {
   }
 
   const computePromise = (async () => {
+    const countsPromise = Material.aggregate([
+      { $match: query },
+      { $group: { _id: '$resourceType', count: { $sum: 1 } } },
+    ]).exec();
+
+    // Mongoose trims branch and subject for distinct but leaves $match unchanged.
+    const hasPadding =
+      query.branch !== query.branch?.trim() || query.subject !== query.subject?.trim();
+    const optionsFor = async (field) => {
+      if (hasPadding || query[field] === undefined) return Material.distinct(field, query);
+      return (await countsPromise).length ? [query[field]] : [];
+    };
+
     const [branches, years, semesters, subjects, resourceTypeGroups] = await Promise.all([
-      Material.distinct('branch', query),
-      Material.distinct('year', query),
-      Material.distinct('semester', query),
-      Material.distinct('subject', query),
-      // Counts, not just distinct values: the client renders one tab per
-      // resource type with its total, and it must be able to do that before
-      // any material has been fetched.
-      Material.aggregate([
-        { $match: query },
-        { $group: { _id: '$resourceType', count: { $sum: 1 } } },
-      ]),
+      optionsFor('branch'),
+      optionsFor('year'),
+      optionsFor('semester'),
+      optionsFor('subject'),
+      countsPromise,
     ]);
 
     const resourceTypeCounts = {};
