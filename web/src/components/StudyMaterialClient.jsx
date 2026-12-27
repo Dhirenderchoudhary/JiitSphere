@@ -899,7 +899,7 @@ export default function StudyMaterialClient({ user = null, isGuest = false }) {
 
                       {/* File grid */}
                       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                        {visibleItems.map((item) => (
+                        {visibleItems.map((item, index) => (
                           <div
                             key={item._id}
                             className="cv-auto group rounded-xl border border-border bg-card p-4 shadow-sm transition-colors hover:border-primary hover:shadow-md"
@@ -916,7 +916,11 @@ export default function StudyMaterialClient({ user = null, isGuest = false }) {
                               </Badge>
                             </div>
                             <div className="flex gap-2">
-                              <Link href={`/material/${item._id}`} className="flex-1">
+                              <Link
+                                href={`/material/${item._id}`}
+                                prefetch={index === 0 ? null : false}
+                                className="flex-1"
+                              >
                                 <Button
                                   type="button"
                                   className="w-full"
