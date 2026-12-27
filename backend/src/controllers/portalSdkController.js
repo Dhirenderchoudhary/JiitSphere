@@ -3757,8 +3757,7 @@ const loadSubjectDaily = async (session, req, sem, subjectCode) => {
       subjectCode,
       {
         meta: attendanceMetaFromDataset(session.dataset),
-        // Stored rows are the portal's raw shape; the service expects normalized ones.
-        attendanceRows: rows?.length ? rows.map(attendanceService.normalizeAttendanceRow) : null,
+        rawAttendanceRows: rows?.length ? rows : null,
       }
     );
   }
