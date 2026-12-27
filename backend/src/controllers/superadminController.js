@@ -53,10 +53,14 @@ const login = asyncHandler(async (req, res) => {
 const getAnalytics = asyncHandler(async (_req, res) => {
   const snapshot = getSnapshot();
 
-  const [totalMaterials, materialsByDegree, materialsByType] = await Promise.all([
-    Material.countDocuments(),
-    Material.aggregate([{ $group: { _id: '$degree', count: { $sum: 1 } } }]),
-    Material.aggregate([{ $group: { _id: '$resourceType', count: { $sum: 1 } } }]),
+  const [{ byDegree, byType }] = await Material.aggregate([
+    { $group: { _id: { degree: '$degree', type: '$resourceType' }, count: { $sum: 1 } } },
+    {
+      $facet: {
+        byDegree: [{ $group: { _id: '$_id.degree', count: { $sum: '$count' } } }],
+        byType: [{ $group: { _id: '$_id.type', count: { $sum: '$count' } } }],
+      },
+    },
   ]);
 
   return res.json({
@@ -64,9 +68,9 @@ const getAnalytics = asyncHandler(async (_req, res) => {
     data: {
       ...snapshot,
       materials: {
-        total: totalMaterials,
-        byDegree: materialsByDegree.map((d) => ({ name: d._id, count: d.count })),
-        byType: materialsByType.map((t) => ({ name: t._id, count: t.count })),
+        total: byDegree.reduce((total, { count }) => total + count, 0),
+        byDegree: byDegree.map(({ _id, count }) => ({ name: _id, count })),
+        byType: byType.map(({ _id, count }) => ({ name: _id, count })),
       },
     },
   });
